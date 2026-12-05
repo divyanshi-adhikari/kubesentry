@@ -1,0 +1,167 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: kubesentry
+  labels:
+    app: prometheus
+    app.kubernetes.io/part-of: kubesentry
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets:
+                - alertmanager.kubesentry.svc.cluster.local:9093
+
+    rule_files:
+      - /etc/prometheus/rules.yml
+
+    scrape_configs:
+      - job_name: prometheus
+        static_configs:
+          - targets:
+              - localhost:9090
+
+      - job_name: kubesentry-pods
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names:
+                - kubesentry
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: "true"
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            action: replace
+            target_label: __metrics_path__
+            regex: (.+)
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            action: replace
+            regex: ([^:]+)(?::\d+)?;(\d+)
+            replacement: $1:$2
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+
+      - job_name: kubernetes-nodes-cadvisor
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+          insecure_skip_verify: true
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - action: labelmap
+            regex: __meta_kubernetes_node_label_(.+)
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/$1/proxy/metrics/cadvisor
+
+      - job_name: kubernetes-nodes
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+          insecure_skip_verify: true
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - action: labelmap
+            regex: __meta_kubernetes_node_label_(.+)
+
+  rules.yml: |
+    groups:
+      - name: kubesentry.rules
+        rules:
+          - alert: HighHttp5xxErrorRate
+            expr: |
+              (
+                sum(rate(kubesentry_http_requests_total{status_code=~"5.."}[2m]))
+                /
+                clamp_min(sum(rate(kubesentry_http_requests_total[2m])), 0.001)
+              ) > 0.05
+            for: 2m
+            labels:
+              severity: critical
+              service: kubesentry-api
+              namespace: kubesentry
+            annotations:
+              summary: "High HTTP 5xx error rate on kubesentry-api"
+              description: "HTTP 5xx error rate has exceeded 5% for more than 2 minutes."
+
+          - alert: HighP95Latency
+            expr: |
+              histogram_quantile(
+                0.95,
+                sum(rate(kubesentry_http_request_duration_seconds_bucket[5m])) by (le)
+              ) > 0.5
+            for: 5m
+            labels:
+              severity: warning
+              service: kubesentry-api
+              namespace: kubesentry
+            annotations:
+              summary: "High p95 request latency on kubesentry-api"
+              description: "p95 latency has been above 500ms for more than 5 minutes."
+
+          - alert: PodRestartsIncreasing
+            expr: |
+              increase(kube_pod_container_status_restarts_total{namespace="kubesentry"}[10m]) > 0
+            for: 1m
+            labels:
+              severity: warning
+              service: kubesentry-api
+              namespace: kubesentry
+            annotations:
+              summary: "Pod restarts increasing in kubesentry namespace"
+              description: "One or more pods in namespace kubesentry restarted in the last 10 minutes."
+
+          - alert: KubeSentryServiceUnavailable
+            expr: |
+              absent(up{job="kubesentry-pods"} == 1)
+              or
+              sum(up{job="kubesentry-pods"}) == 0
+            for: 1m
+            labels:
+              severity: critical
+              service: kubesentry-api
+              namespace: kubesentry
+            annotations:
+              summary: "KubeSentry service has no healthy scrape targets"
+              description: "No kubesentry-api pods are reporting up to Prometheus."
+
+          - alert: HighContainerCpuUsage
+            expr: |
+              sum(rate(container_cpu_usage_seconds_total{namespace="kubesentry", container="kubesentry-api"}[5m])) by (pod) > 0.4
+            for: 3m
+            labels:
+              severity: warning
+              service: kubesentry-api
+              namespace: kubesentry
+            annotations:
+              summary: "High CPU usage on kubesentry-api pod {{ $labels.pod }}"
+              description: "Container CPU usage exceeded 400m (80% of 500m limit) for 3 minutes."
+
+          - alert: HighContainerMemoryUsage
+            expr: |
+              sum(container_memory_working_set_bytes{namespace="kubesentry", container="kubesentry-api"}) by (pod) > 214748364
+            for: 3m
+            labels:
+              severity: warning
+              service: kubesentry-api
+              namespace: kubesentry
+            annotations:
+              summary: "High memory usage on kubesentry-api pod {{ $labels.pod }}"
+              description: "Container working set memory exceeded ~205MiB (80% of 256Mi limit) for 3 minutes."

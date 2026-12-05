@@ -1,0 +1,94 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubesentry-agent
+  namespace: kubesentry
+  labels:
+    app: kubesentry-agent
+    app.kubernetes.io/part-of: kubesentry
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kubesentry-agent
+  template:
+    metadata:
+      labels:
+        app: kubesentry-agent
+    spec:
+      serviceAccountName: kubesentry-agent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+        - name: kubesentry-agent
+          image: kubesentry-agent:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # Safety defaults: agent starts in dry-run mode until explicitly enabled.
+            - name: REMEDIATION_ENABLED
+              value: "false"
+            - name: DRY_RUN
+              value: "true"
+            - name: TARGET_NAMESPACE
+              value: "kubesentry"
+            - name: TARGET_DEPLOYMENT
+              value: "kubesentry-api"
+            - name: TARGET_LABEL_SELECTOR
+              value: "app=kubesentry-api"
+            - name: PROMETHEUS_URL
+              value: "http://prometheus.kubesentry.svc.cluster.local:9090"
+            - name: ALERTMANAGER_URL
+              value: "http://alertmanager.kubesentry.svc.cluster.local:9093"
+            - name: HEALTHCHECK_URL
+              value: "http://kubesentry-api.kubesentry.svc.cluster.local:8000/health"
+            - name: WEBHOOK_URL
+              value: "https://example.com/webhook/placeholder"
+            - name: CHECK_INTERVAL_SECONDS
+              value: "15"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 200m
+              memory: 192Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubesentry-agent
+  namespace: kubesentry
+  labels:
+    app: kubesentry-agent
+    app.kubernetes.io/part-of: kubesentry
+spec:
+  type: ClusterIP
+  selector:
+    app: kubesentry-agent
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP

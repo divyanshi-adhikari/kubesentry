@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars for local or optional AWS dev configuration.
+# Keep deployment_target = "local" to avoid creating paid cloud resources.
+
+deployment_target           = "local"
+aws_region                  = "us-east-1"
+enable_monitoring_namespace = false
+kubeconfig_path             = "~/.kube/config"
