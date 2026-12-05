@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kubesentry-api-config
+  namespace: kubesentry
+  labels:
+    app.kubernetes.io/name: kubesentry-api
+    app.kubernetes.io/part-of: kubesentry
+data:
+  APP_NAME: "KubeSentry Inference Service"
+  APP_VERSION: "0.1.0"
+  ENVIRONMENT: "local"
+  LOG_LEVEL: "INFO"
+  SLOW_MODE_DELAY_MS: "1000"
+  MODEL_NAME: "rule-based-sentiment-v1"
