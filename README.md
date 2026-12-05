@@ -251,11 +251,3 @@ Save your local verification screenshots under `docs/screenshots/` using the che
 - Add integration tests against an ephemeral `kind` cluster inside GitHub Actions.
 
 ---
-
-## Resume-Ready Project Description
-
-**KubeSentry — Kubernetes Service Monitoring & Automated Remediation Platform** *(Local/Dev-Scale Project)*
-- Built a containerized Python 3.11 / FastAPI inference-style API with structured JSON logging, health/readiness probes, fault-injection endpoints, and custom Prometheus metrics (`prometheus-client`).
-- Deployed a 2-replica Kubernetes workload with HPA, least-privilege RBAC, Prometheus alerting rules, Alertmanager webhook routing, and Grafana dashboards.
-- Implemented an automated Python remediation agent (`kubernetes` client) with dry-run safety defaults, deployment rollout restarts, recovery verification, and mocked unit tests (`pytest`).
-- Authored modular Terraform configurations (`network`, `kubernetes`, `monitoring`) and GitHub Actions CI/CD pipelines (Ruff, Pytest coverage, Docker build, Trivy scan, GHCR push).
