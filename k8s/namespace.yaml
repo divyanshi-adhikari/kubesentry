@@ -1,8 +1,0 @@
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: kubesentry
-  labels:
-    app.kubernetes.io/name: kubesentry
-    app.kubernetes.io/part-of: kubesentry
-    environment: local
